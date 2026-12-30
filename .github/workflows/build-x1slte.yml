@@ -1,0 +1,70 @@
+name: Build x1slte (Galaxy S20 4G SM-G980F)
+
+# Builds this tree for x1slte with the repo's own build.sh (defconfig
+# exynos990-x1slte_defconfig + arch/arm64/configs/x1slte.config) and uploads
+# the boot image, dtbo, Image and the recovery-flashable zip as a workflow
+# artifact. Nothing is published and no release or tag is created.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ksu:
+        description: "KernelSU-Next: n = clean kernel, y = with KernelSU-Next"
+        required: false
+        default: "n"
+        type: choice
+        options:
+          - "n"
+          - "y"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-x1slte-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build x1slte (ksu=${{ inputs.ksu }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flex bison bc cpio zip kmod libssl-dev libelf-dev
+
+      - name: Fetch KernelSU-Next submodule
+        # drivers/Kconfig always sources drivers/kernelsu/Kconfig, a symlink into
+        # this submodule, even for a build without KernelSU.
+        run: |
+          set -euo pipefail
+          git submodule update --init --depth 1 -- KernelSU-Next
+          test -f drivers/kernelsu/Kconfig
+
+      - name: Set up clang r450784d (toolchain used by build-kernels.yml)
+        run: |
+          git clone --depth=1 https://github.com/TheBizarreAbhishek/clang-r450784d.git "$RUNNER_TEMP/clang-r450784d"
+          echo "$RUNNER_TEMP/clang-r450784d/bin" >> "$GITHUB_PATH"
+
+      - name: Build with build.sh
+        run: |
+          bash build.sh -m x1slte -k "${{ inputs.ksu }}"
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: x1slte-ksu${{ inputs.ksu }}-${{ github.run_number }}
+          path: |
+            build/out/x1slte/*.zip
+            build/out/x1slte/boot.img
+            build/out/x1slte/dtbo.img
+            build/out/x1slte/Image
+          if-no-files-found: error
+          retention-days: 14
