@@ -46,13 +46,22 @@
 #define SMC_CMD_PREAPRE_PD_ONOFF	(0x82000410)
 
 /* For FMP/SMU Ctrl */
-#define SMC_CMD_FMP_SECURITY		(0x8C2001810)
-#define SMC_CMD_FMP_DISK_KEY_STORED	(0x82001820)
-#define SMC_CMD_FMP_DISK_KEY_SET	(0x82001830)
-#define SMC_CMD_FMP_DISK_KEY_CLEAR	(0x82001840)
-#define SMC_CMD_SMU			(0x82001850)
-#define SMC_CMD_FMP_SMU_RESUME		(0x82001860)
-#define SMC_CMD_FMP_SMU_DUMP		(0x82001870)
+/*
+ * FMP / SMU SMC commands.  These are the Exynos 990 (universal9830, stock
+ * 4.19 G980F firmware) IDs taken from the stock kernel's include/linux/smc.h.
+ * The 0x8C2001810 / 0x820018xx values from newer Samsung SoCs (gs101 and
+ * friends) are not implemented by the Exynos 990 TrustZone: the EL3 monitor
+ * only looks at the lower 32 bits of x0, so SMC_CMD_FMP_SECURITY silently
+ * worked, but SMC_CMD_FMP_KW_MODE returned 0x100 and disabled inline
+ * encryption at boot.
+ */
+#define SMC_CMD_FMP_SECURITY		(0xC2001810)
+#define SMC_CMD_FMP_DISK_KEY_STORED	(0xC2001820)
+#define SMC_CMD_FMP_DISK_KEY_SET	(0xC2001830)
+#define SMC_CMD_FMP_DISK_KEY_CLEAR	(0xC2001840)
+#define SMC_CMD_SMU			(0xC2001850)
+#define SMC_CMD_FMP_SMU_RESUME		(0xC2001860)
+#define SMC_CMD_FMP_SMU_DUMP		(0xC2001870)
 #define SMC_CMD_UFS_LOG			(0x82001880)
 #define SMC_CMD_FMP_KW_MODE		(0x82001890)
 #define SMC_CMD_FMP_KW_INDATASWAP	(0x820018A0)

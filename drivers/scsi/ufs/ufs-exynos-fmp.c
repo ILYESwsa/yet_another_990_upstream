@@ -269,11 +269,20 @@ void exynos_ufs_fmp_init(struct ufs_hba *hba)
 	else
 		hba->sg_entry_size = sizeof(struct fmp_sg_entry);
 
-	ret = exynos_smc(SMC_CMD_FMP_KW_MODE, 0, FMP_EMBEDDED, SWKEY_MODE);
-	if (ret) {
-		dev_warn(hba->dev, "SMC_CMD_FMP_KW_MODE failed on init: %ld\n",ret);
-		goto disable;
-	}
+	/*
+	 * The Exynos 990 TrustZone (x1slte stock firmware) does not implement
+	 * SMC_CMD_FMP_KW_MODE: the call returns 0x100 and the stock 4.19
+	 * kernel never makes it.  Calling it and failing here used to disable
+	 * inline encryption entirely, which turned every fscrypt mode-127
+	 * open() on /data into -EOPNOTSUPP and killed the boot with
+	 * init_user0_failed.  Follow the stock 4.19 sequence instead
+	 * (exynos_fmp_sec_cfg(..., init=true)): FMP_SECURITY with desctype 3
+	 * already selects keys-in-PRDT, then bring up the SMU (fmp-id = 0,
+	 * smu-id = 0 in the DT).  A SMU failure is not fatal, as on stock.
+	 */
+	ret = exynos_smc(SMC_CMD_SMU, SMU_INIT, FMP_EMBEDDED, 0);
+	if (ret)
+		dev_warn(hba->dev, "SMC_CMD_SMU init failed: %ld (continuing)\n", ret);
 
 	/* Advertise crypto support to ufshcd-core. */
 	hba->caps |= UFSHCD_CAP_CRYPTO;
@@ -910,7 +919,12 @@ void exynos_ufs_fmp_enable(struct ufs_hba *hba)
 
 	err = exynos_ufs_fmp_check_selftest(hba);
 	if (err) {
-		panic("FMP selftest failed: %d\n", err);
+		/*
+		 * Stock 4.19 never runs a selftest on this path.  The
+		 * FMP_SELFTESTSTAT register is a newer-SoC FIPS feature and
+		 * must not kill the boot if it does not report DONE.
+		 */
+		dev_err(hba->dev, "FMP selftest failed: %d (continuing)\n", err);
 	}
 }
 
@@ -918,13 +932,22 @@ void exynos_ufs_fmp_resume(struct ufs_hba *hba)
 {
 	unsigned long ret;
 
-	/* Restore all fmp registers on init - Security, Kwmode, kwindataswap */
-	ret = exynos_smc(SMC_CMD_FMP_RESUME, 0, FMP_EMBEDDED, 0);
-	if (ret)
-		dev_err(hba->dev, "SMC_CMD_FMP_RESUME failed on resume: %ld\n", ret);
-
-	if (!(hba->caps &UFSHCD_CAP_CRYPTO))
+	if (!(hba->caps & UFSHCD_CAP_CRYPTO))
 		return;
+
+	/*
+	 * Stock 4.19 re-runs the security config on resume
+	 * (exynos_fmp_sec_cfg(, init=false)): FMP_SECURITY again, then
+	 * SMC_CMD_FMP_SMU_RESUME.  SMC_CMD_FMP_RESUME (0x820018F0) is not
+	 * implemented by the Exynos 990 TrustZone.
+	 */
+	ret = exynos_smc(SMC_CMD_FMP_SECURITY, 0, FMP_EMBEDDED, CFG_DESCTYPE_3);
+	if (ret)
+		dev_err(hba->dev, "SMC_CMD_FMP_SECURITY failed on resume: %ld\n", ret);
+
+	ret = exynos_smc(SMC_CMD_FMP_SMU_RESUME, 0, FMP_EMBEDDED, 0);
+	if (ret)
+		dev_err(hba->dev, "SMC_CMD_FMP_SMU_RESUME failed on resume: %ld\n", ret);
 
 #ifdef CONFIG_HW_KEYS_IN_CUSTOM_KEYSLOT
 	/* Restore Perboot key, IV and Valid bit setting */

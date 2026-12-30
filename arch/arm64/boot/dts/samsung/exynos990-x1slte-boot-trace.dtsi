@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-/* Keep the first half for crash dumps and protect the recovery pmsg slot. */
+/*
+ * Use the full 32 KiB pstore window (0xeb308000..0xeb30ffff, bounded by
+ * DSS_LOG_S2D_ADDR) for a single 32 KiB ramoops record.  The 16 KiB record
+ * inherited from the 4.19 recovery layout only kept the tail of the panic
+ * dump: with Samsung's task-list report alone being ~25 KB, the actual
+ * panic reason (exception dump, ESR/FAR, backtrace, "Kernel panic" line)
+ * was evicted before the 5.15 kernel wrote the pstore record.
+ *
+ * The 4.19 recovery still reads dmesg-ramoops-0: its own ramoops instance
+ * expects record-size 0x4000 at 0xeb308000, which stays the first half of
+ * this record, so it keeps working.
+ */
 &exynos990_ramoops {
-	reg = <0 0xeb308000 0x4000>;
+	reg = <0 0xeb308000 0x8000>;
+	record-size = <0x8000>;
 	pmsg-size = <0>;
-};
-
-&reserved_memory {
-	boot-trace@eb30c000 {
-		reg = <0 0xeb30c000 0x4000>;
-		no-map;
-	};
 };
