@@ -912,20 +912,18 @@ disable_nofree:
 
 void exynos_ufs_fmp_enable(struct ufs_hba *hba)
 {
-	int err;
-
 	if (!(hba->caps & UFSHCD_CAP_CRYPTO))
 		return;
 
-	err = exynos_ufs_fmp_check_selftest(hba);
-	if (err) {
-		/*
-		 * Stock 4.19 never runs a selftest on this path.  The
-		 * FMP_SELFTESTSTAT register is a newer-SoC FIPS feature and
-		 * must not kill the boot if it does not report DONE.
-		 */
-		dev_err(hba->dev, "FMP selftest failed: %d (continuing)\n", err);
-	}
+	/*
+	 * Do not touch FMP_SELFTESTSTAT: the register does not exist on
+	 * Exynos 990 and reading it raises an SError (0xbe000411) which
+	 * panics the kernel outright ("Asynchronous SError Interrupt" at
+	 * exynos_ufs_fmp_check_selftest+0x38, observed at 0.76 s during
+	 * UFS host init).  Stock 4.19 never checks a selftest on this
+	 * device; the check is a newer-SoC FIPS feature.
+	 */
+	dev_info(hba->dev, "FMP enabled (selftest skipped: not on 990)\n");
 }
 
 void exynos_ufs_fmp_resume(struct ufs_hba *hba)
