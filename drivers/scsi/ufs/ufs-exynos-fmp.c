@@ -118,6 +118,7 @@ static void exynos_ufs_fmp_fill_prdt(void *ignore, struct ufs_hba *hba, struct u
 	u64 dun_lo, dun_hi;
 	struct fmp_sg_entry *table;
 	unsigned int i;
+	unsigned int dun_step = 1;
 
 	/*
 	 * There's nothing to do for unencrypted requests, since the mode field
@@ -145,6 +146,12 @@ static void exynos_ufs_fmp_fill_prdt(void *ignore, struct ufs_hba *hba, struct u
 	dun_lo = bc->bc_dun[0];
 	dun_hi = bc->bc_dun[1];
 	fmp_ci.fips = false;
+	/* Samsung 4.19 layout: the IV counts 512-byte sectors, 8 per segment */
+	if (bc->bc_key->iv_from_sector) {
+		dun_lo = blk_rq_pos(rq);
+		dun_hi = 0;
+		dun_step = FMP_DATA_UNIT_SIZE >> SECTOR_SHIFT;
+	}
 encrypt:
 #else /* CONFIG_EXYNOS_FMP_FIPS */
 	if (!bc)
@@ -184,8 +191,8 @@ encrypt:
 		}
 
 		/* Increment the data unit number. */
-		dun_lo++;
-		if (dun_lo == 0)
+		dun_lo += dun_step;
+		if (dun_lo < dun_step)
 			dun_hi++;
 	}
 #else
@@ -193,6 +200,13 @@ encrypt:
 	twkey = enckey + AES_KEYSIZE_256;
 	dun_lo = bc->bc_dun[0];
 	dun_hi = bc->bc_dun[1];
+
+	/* Samsung 4.19 layout: the IV counts 512-byte sectors, 8 per segment */
+	if (bc->bc_key->iv_from_sector) {
+		dun_lo = blk_rq_pos(rq);
+		dun_hi = 0;
+		dun_step = FMP_DATA_UNIT_SIZE >> SECTOR_SHIFT;
+	}
 
 	/* Reject weak AES-XTS keys. */
 	if (!crypto_memneq(enckey, twkey, AES_KEYSIZE_256)) {
@@ -233,8 +247,8 @@ encrypt:
 		ent->file_iv[3] = cpu_to_be32(lower_32_bits(dun_lo));
 
 		/* Increment the data unit number. */
-		dun_lo++;
-		if (dun_lo == 0)
+		dun_lo += dun_step;
+		if (dun_lo < dun_step)
 			dun_hi++;
 	}
 #endif

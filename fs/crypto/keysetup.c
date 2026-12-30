@@ -64,6 +64,15 @@ struct fscrypt_mode fscrypt_modes[] = {
 	},
 };
 
+static struct fscrypt_mode fscrypt_samsung_fmp_mode = {
+	.friendly_name = "AES-256-XTS (Samsung FMP)",
+	.cipher_str = "xts(aes)",
+	.keysize = 64,
+	.security_strength = 32,
+	.ivsize = 16,
+	.blk_crypto_mode = BLK_ENCRYPTION_MODE_AES_256_XTS,
+};
+
 static DEFINE_MUTEX(fscrypt_mode_key_setup_mutex);
 
 static struct fscrypt_mode *
@@ -72,8 +81,12 @@ select_encryption_mode(const union fscrypt_policy *policy,
 {
 	BUILD_BUG_ON(ARRAY_SIZE(fscrypt_modes) != FSCRYPT_MODE_MAX + 1);
 
-	if (S_ISREG(inode->i_mode))
+	if (S_ISREG(inode->i_mode)) {
+		if (fscrypt_policy_contents_mode(policy) ==
+		    FSCRYPT_MODE_SAMSUNG_FMP)
+			return &fscrypt_samsung_fmp_mode;
 		return &fscrypt_modes[fscrypt_policy_contents_mode(policy)];
+	}
 
 	if (S_ISDIR(inode->i_mode) || S_ISLNK(inode->i_mode))
 		return &fscrypt_modes[fscrypt_policy_fnames_mode(policy)];

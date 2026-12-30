@@ -105,6 +105,12 @@ static inline int fscrypt_context_size(const union fscrypt_context *ctx)
 static inline bool fscrypt_context_is_valid(const union fscrypt_context *ctx,
 					    int ctx_size)
 {
+#ifndef CONFIG_DDAR
+	/* Samsung 4.19 appends a 4-byte knox_flags field to v1 contexts */
+	if (ctx_size == sizeof(ctx->v1) + sizeof(u32) &&
+	    ctx->version == FSCRYPT_CONTEXT_V1)
+		return true;
+#endif
 	return ctx_size >= 1 && ctx_size == fscrypt_context_size(ctx);
 }
 

@@ -20,6 +20,7 @@
  * Special Publication 800-38E and IEEE P1619/D16.
  */
 
+#include <linux/magic.h>
 #include <linux/pagemap.h>
 #include <linux/mempool.h>
 #include <linux/module.h>
@@ -97,6 +98,13 @@ void fscrypt_generate_iv(union fscrypt_iv *iv, u64 lblk_num,
 	} else if (flags & FSCRYPT_POLICY_FLAG_DIRECT_KEY) {
 		memcpy(iv->nonce, ci->ci_nonce, FSCRYPT_FILE_NONCE_SIZE);
 	}
+	/* Samsung 4.19 used (inode number << 32 | page index) on f2fs */
+	if (fscrypt_policy_contents_mode(&ci->ci_policy) ==
+	    FSCRYPT_MODE_SAMSUNG_FMP &&
+	    S_ISREG(ci->ci_inode->i_mode) &&
+	    ci->ci_inode->i_sb->s_magic == F2FS_SUPER_MAGIC)
+		lblk_num = ((u64)ci->ci_inode->i_ino << 32) | (u32)lblk_num;
+
 	iv->lblk_num = cpu_to_le64(lblk_num);
 }
 

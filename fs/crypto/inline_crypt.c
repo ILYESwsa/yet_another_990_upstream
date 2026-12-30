@@ -12,6 +12,8 @@
  * provides the key and IV to use.
  */
 
+#include <linux/keyslot-manager.h>
+#include <linux/magic.h>
 #include <linux/blk-crypto.h>
 #include <linux/blkdev.h>
 #include <linux/buffer_head.h>
@@ -84,8 +86,13 @@ int fscrypt_select_encryption_impl(struct fscrypt_info *ci,
 	if (ci->ci_mode->blk_crypto_mode == BLK_ENCRYPTION_MODE_INVALID)
 		return 0;
 
-	/* The filesystem must be mounted with -o inlinecrypt */
-	if (!(sb->s_flags & SB_INLINECRYPT))
+	/*
+	 * The filesystem must be mounted with -o inlinecrypt, except for the
+	 * Samsung mode, which only works with the hardware engine.
+	 */
+	if (!(sb->s_flags & SB_INLINECRYPT) &&
+	    fscrypt_policy_contents_mode(&ci->ci_policy) !=
+	    FSCRYPT_MODE_SAMSUNG_FMP)
 		return 0;
 
 	/*
@@ -116,6 +123,13 @@ int fscrypt_select_encryption_impl(struct fscrypt_info *ci,
 	fscrypt_get_devices(sb, num_devs, devs);
 
 	for (i = 0; i < num_devs; i++) {
+		/* Never use the software fallback for the Samsung mode */
+		if (fscrypt_policy_contents_mode(&ci->ci_policy) ==
+		    FSCRYPT_MODE_SAMSUNG_FMP &&
+		    !blk_ksm_crypto_cfg_supported(devs[i]->ksm, &crypto_cfg)) {
+			kfree(devs);
+			return -EOPNOTSUPP;
+		}
 		if (!blk_crypto_config_supported(devs[i], &crypto_cfg))
 			goto out_free_devs;
 	}
@@ -167,6 +181,11 @@ int fscrypt_prepare_inline_crypt_key(struct fscrypt_prepared_key *prep_key,
 	 * aren't destroyed until after the filesystem was already unmounted
 	 * (namely, the per-mode keys in struct fscrypt_master_key).
 	 */
+	/* Samsung 4.19 used the disk sector as the IV on non-f2fs filesystems */
+	blk_key->base.iv_from_sector =
+		fscrypt_policy_contents_mode(&ci->ci_policy) ==
+		FSCRYPT_MODE_SAMSUNG_FMP && sb->s_magic != F2FS_SUPER_MAGIC;
+
 	for (i = 0; i < num_devs; i++) {
 		if (!blk_get_queue(blk_key->devs[i])) {
 			fscrypt_err(inode, "couldn't get request_queue");
