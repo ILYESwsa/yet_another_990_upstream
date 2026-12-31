@@ -290,6 +290,17 @@ void exynos_ufs_fmp_init(struct ufs_hba *hba)
 	/* Advertise crypto quirks to ufshcd-core. */
 	hba->quirks |= UFSHCD_QUIRK_CUSTOM_KEYSLOT_MANAGER;
 	hba->quirks |= UFSHCD_QUIRK_KEYS_IN_PRDT;
+	/*
+	 * The 990 UFSHCI has no standard inline-crypto extension.  If
+	 * UFSHCD_CAP_CRYPTO is set, ufshcd_hba_start() would write
+	 * CRYPTO_GENERAL_ENABLE along with CONTROLLER_ENABLE, and the
+	 * controller refuses to enable at all ("Controller enable failed"
+	 * five times, then "Host controller enable failed", and the boot
+	 * dies waiting for UFS partitions).  FMP with keys in the PRDT
+	 * never touches the standard crypto engine, so keep HCE clean of
+	 * the crypto bit.
+	 */
+	hba->quirks |= UFSHCD_QUIRK_BROKEN_CRYPTO_ENABLE;
 
 	dev_info(hba->dev, "Exynos FMP quirks: 0x%x\n", hba->quirks);
 

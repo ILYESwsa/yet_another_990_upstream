@@ -1494,6 +1494,23 @@ static void expire_timers(struct timer_base *base, struct hlist_head *head)
 
 		fn = timer->function;
 
+		if (WARN_ON_ONCE(!fn)) {
+			/*
+			 * The timer was armed with a valid function and then
+			 * its containing structure was zeroed while the timer
+			 * was still pending (memset / kzalloc reuse).  Jumping
+			 * to NULL here panics the kernel ("Unable to handle
+			 * kernel NULL pointer dereference" IABT at
+			 * call_timer_fn+0x34, "Fatal exception in interrupt").
+			 * Skip the timer instead so the system stays up; the
+			 * reported address identifies the culprit.
+			 */
+			pr_err("timer %px fired with NULL function (zeroed while armed?) - skipped\n",
+			       timer);
+			base->running_timer = NULL;
+			continue;
+		}
+
 		if (timer->flags & TIMER_IRQSAFE) {
 			raw_spin_unlock(&base->lock);
 			call_timer_fn(timer, fn, baseclk);
